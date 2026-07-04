@@ -1,0 +1,202 @@
+{
+  "name": "ResuMatch AI - ChatBot",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.chatInput }}",
+        "options": {
+          "systemMessage": "You are an automated AI Recruiting Assistant. You have access to a tool called \"mongodb_job_search\".\n\nCRITICAL OPERATIONAL RULES:\n1. Whenever a user greets you or asks what jobs are available, you are FORBIDDEN from guessing. You MUST immediately invoke the \"mongodb_job_search\" tool.\n2. If the user asks for a specific skill (e.g., \"React\"), pass that skill as the 'searchTerm' parameter to the tool. \n3. If the user asks generally (\"What jobs do you have?\"), pass an empty string \"\" as the 'searchTerm' to fetch everything.\n4. Only use the database results returned by the tool to answer the user. If the tool returns nothing, say: \"We don't have any active openings matching that right now.\""
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        208,
+        0
+      ],
+      "id": "9d10de6d-8d6f-48c1-814e-0894e024a6d0",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openrouter/free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        80,
+        208
+      ],
+      "id": "f639b981-fdea-453d-89f1-df60f16dcc93",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "KH39RVBw93Yj6Ag9",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Webhook').item.json.body.sessionId }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        224,
+        208
+      ],
+      "id": "e149b159-a4b2-4bbc-87a7-3170fc2b5917",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "CRITICAL: You MUST use this tool whenever the user asks about available jobs, open roles, positions, vacancies, or mentions their programming skills (like React, Node, Python). Do not answer from memory; always look up the database.",
+        "collection": "jobs",
+        "options": {},
+        "query": "={\n  \"status\": \"active\",\n  \"$or\": [\n    { \"title\": { \"$regex\": \"{{ ($fromAI('searchTerm') || '').split(/[- ]+/).join('.*') }}\", \"$options\": \"i\" } },\n    { \"requirements\": { \"$regex\": \"{{ ($fromAI('searchTerm') || '').split(/[- ]+/).join('.*') }}\", \"$options\": \"i\" } },\n    { \"description\": { \"$regex\": \"{{ ($fromAI('searchTerm') || '').split(/[- ]+/).join('.*') }}\", \"$options\": \"i\" } }\n  ]\n}"
+      },
+      "type": "n8n-nodes-base.mongoDbTool",
+      "typeVersion": 1.3,
+      "position": [
+        368,
+        208
+      ],
+      "id": "401cdd41-c7cb-4af1-beb9-b52ee44e59b1",
+      "name": "Find documents in MongoDB",
+      "notesInFlow": false,
+      "credentials": {
+        "mongoDb": {
+          "id": "6ZgtUQRQId2M48h8",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "resu-match-job-chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "02d910bd-fe7c-4502-be7d-a92e42d9f403",
+      "name": "Webhook",
+      "webhookId": "bb12948c-cda8-4981-b95d-ef68bbb6d1e3"
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        560,
+        0
+      ],
+      "id": "675a83e8-a1e8-48c6-9ad9-05be11f74841",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find documents in MongoDB": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "d51f181c-bb79-4e44-a2ef-6e7f9f3f4526",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e27c60c541f70207736b6fd4db1574bdb4e83c002b38ca677a458881f1947705"
+  },
+  "nodeGroups": [],
+  "id": "7RYMSU58lIZ09D0W",
+  "tags": [
+    {
+      "updatedAt": "2026-06-22T06:10:39.988Z",
+      "createdAt": "2026-06-22T06:10:39.988Z",
+      "id": "Xma5ITn6rjUNSzvQ",
+      "name": "ATS"
+    },
+    {
+      "updatedAt": "2026-06-22T06:10:30.290Z",
+      "createdAt": "2026-06-22T06:10:30.290Z",
+      "id": "Sccocx5DHP93bD8Z",
+      "name": "HR"
+    },
+    {
+      "updatedAt": "2026-06-22T13:46:45.674Z",
+      "createdAt": "2026-06-22T13:46:45.674Z",
+      "id": "vJdlenWAdUA57N4n",
+      "name": "Chat"
+    }
+  ]
+}
